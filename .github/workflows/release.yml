@@ -1,0 +1,65 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Uji saja, jangan membuat GitHub Release'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      laravel: ${{ steps.d.outputs.laravel }}
+      any: ${{ steps.d.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: |
+          if test -f backend/artisan && test -f backend/composer.json; then v=true; else v=false; fi
+          echo "laravel=$v" >> "$GITHUB_OUTPUT"
+          echo "any=$v" >> "$GITHUB_OUTPUT"
+  laravel:
+    needs: detect
+    if: needs.detect.outputs.laravel == 'true'
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: composer install --no-interaction --prefer-dist
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+      - name: Siapkan paket produksi
+        run: |
+          rm -f .env
+          composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+          if test -f package.json; then npm install && npm run build; fi
+          tar czf ../sipenmaru-source.tar.gz --exclude=./node_modules --exclude=./.env --exclude=./tests .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sipenmaru-package
+          path: sipenmaru-source.tar.gz
+  release:
+    needs: [detect, laravel]
+    if: ${{ !cancelled() && !failure() && needs.detect.outputs.any == 'true' && inputs.dry_run != true && startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+      - name: Buat GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mapfile -t files < <(find dist-release -type f)
+          test "${#files[@]}" -gt 0
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --generate-notes
