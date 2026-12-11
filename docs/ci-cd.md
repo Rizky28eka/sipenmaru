@@ -7,7 +7,7 @@ Berkas `.github/workflows/ci.yml` berjalan pada setiap push ke `main` dan pull r
 Berkas `.github/workflows/release.yml` berjalan bila tag `v*` didorong, atau manual lewat `workflow_dispatch` dengan input `dry_run` (bawaan `true`).
 
 - Job `detect` memeriksa berkas manifest yang ada; job build hanya jalan bila manifestnya ada. Tanpa manifest, workflow tetap hijau.
-- Job build menjalankan , lalu mengunggah artefak: arsip sumber Laravel siap produksi (tanpa .env dan tes).
+- Job build menjalankan `php artisan test`, lalu mengunggah artefak: arsip sumber Laravel siap produksi (tanpa .env dan tes).
 - Job `release` hanya jalan bila `dry_run` bukan `true` dan pemicunya tag `v*`; ia membuat GitHub Release dengan `gh release create --generate-notes`.
 
 Penerapan ke server dilakukan manual oleh pemilik; workflow tidak memegang kunci SSH atau rahasia.
